@@ -2,16 +2,61 @@
 # pylint: disable=import-error,invalid-name,broad-except,superfluous-parents
 
 import datetime
-import sys 
-
-sys.path.insert(1, '/Users/jneitzell/AppData/Roaming/pyRevit-Master/pyrevitlib')
-
-from sys.path[1] import pyrevitlib
-
-from pyrevitlib import coreutils 
-from pyrevit import revit, DB
+from pyrevit import coreutils, script, revit, DB, DOCS
+from pyrevit import framework
 from pyrevit.preflight import PreflightTestCase
 
+doc = DOCS.doc
+
+
+
+def grids_collector(document=doc):
+    grids = DB.FilteredElementCollector(document).OfCategory(DB.BuiltInCategory.OST_Grids).WhereElementIsNotElementType()
+    return grids
+
+
+def grids_count(document=doc):
+    grids = grids_collector(document)
+    count = grids.GetElementCount()
+    return count
+
+def grids_names(document=doc):
+    grids = grids_collector(document)
+    grids_names = []
+    for grid in grids:
+        grids_names.append(grid.Name)
+    return grids_names
+
+
+def grids_types(document=doc):
+    grids = grids_collector(document)
+    grids_types = []
+    for grid in grids:
+        grid_type = document.GetElement(grid.GetTypeId())
+        # grid_type = grid.get_Parameter(DB.BuiltInParameter.ELEM_TYPE_PARAM).AsElement()
+        grids_types.append(grid_type.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM).AsString())
+    return grids_types
+
+
+def grids_pinned(document=doc):
+    grids = grids_collector(document)
+    pinned_grids = []
+    for grid in grids:
+        pinned_grids.append(grid.Pinned)
+    return pinned_grids
+
+
+def grids_scoped(document=doc):
+    grids = grids_collector(document)
+    scoped_grids = []
+    for grid in grids:
+        scope = grid.get_Parameter(DB.BuiltInParameter.DATUM_VOLUME_OF_INTEREST).AsElementId()
+        scope = document.GetElement(scope)
+        if scope:
+            scoped_grids.append(scope.Name)
+        else:
+            scoped_grids.append("None")
+    return scoped_grids
 
 def checkModel(doc, output):
     output.print_md("# Reference planes<br />")
@@ -32,6 +77,53 @@ def checkModel(doc, output):
             .format(output.linkify(refPlane.Id), refPlane.Name)
         )
 
+def checkModel(doc, output):
+    # heavily based on Views - Query view sheet placement in pyRevit
+
+    scheduleviews = []
+    all_sheeted_view_ids = []
+
+    # Schedules need to be collected separately
+    schedule_views = DB.FilteredElementCollector(revit.doc)\
+                       .OfClass(framework.get_type(DB.ViewSchedule))\
+                       .WhereElementIsNotElementType()\
+                       .ToElements()
+
+    for sv in schedule_views:
+        scheduleviews.append(sv)
+
+
+    # Now collecting all sheets and find all sheeted views
+    sheets = DB.FilteredElementCollector(revit.doc)\
+               .OfCategory(DB.BuiltInCategory.OST_Sheets)\
+               .WhereElementIsNotElementType()\
+               .ToElements()
+
+    for sht in sheets:
+        vp_ids = [revit.doc.GetElement(x).ViewId for x in sht.GetAllViewports()]
+        all_sheeted_view_ids.extend(vp_ids)
+
+
+    # Find all sheeted schedule views and add them to the list as well
+    allSheetedSchedules = DB.FilteredElementCollector(revit.doc)\
+                            .OfClass(DB.ScheduleSheetInstance)\
+                            .ToElements()
+
+    for ss in allSheetedSchedules:
+        all_sheeted_view_ids.append(ss.ScheduleId)
+
+    output.close_others()
+    output.print_md('### SCHEDULES NOT ON ANY SHEETS')
+
+    for v in scheduleviews:
+        if v.Id in all_sheeted_view_ids:
+            continue
+        else:
+            print('TYPE: {1}\t\tID: {2}\t\t{0}'.format(revit.query.get_name(v),
+                                                       v.ViewType,
+                                                       output.linkify(v.Id)))
+
+
 
 class ModelChecker(PreflightTestCase):
     """
@@ -42,8 +134,8 @@ class ModelChecker(PreflightTestCase):
         - Reference plane name
     """
 
-    name = "Reference Plane Lister"
-    author = "Your Name"
+    name = "Nashua Buiders Checker"
+    author = "Jacob Neitzell"
 
     def setUp(self, doc, output):
         pass
