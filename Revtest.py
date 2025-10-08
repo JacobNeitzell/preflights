@@ -2,11 +2,14 @@
 # pylint: disable=import-error,invalid-name,broad-except,superfluous-parents
 
 import datetime
+from Autodesk.revit.db import Viewport, Viewsheet, FilteredElementCollector
 from pyrevit import coreutils, script, revit, DB, DOCS
 from pyrevit import framework
 from pyrevit.preflight import PreflightTestCase
+from pyrevit.preflight import (Basetest,TestPass,TestFail,TestFailWith)
 
 from pyrevit.compat import safe_strtype
+
 
 doc = DOCS.doc
 
@@ -191,3 +194,54 @@ elif len(views_on_sheet) > 4: # Arbitrary limit for example
 
     # Add more checks as needed for your specific requirments 
     self.report_success(f"Sheet {sheet_number} - {sheet_name} passed all checks.")
+
+
+    
+
+
+    class CheckEmptySheets(BaseTest):
+    """
+    Checks all sheets in the project and reports any that are empty.
+    """
+    def startTest(self):
+        doc = DOCS.doc
+        empty_sheets = []
+
+        # Collect all sheets in the project
+        all_sheets = FilteredElementCollector(doc).OfClass(ViewSheet).WhereElementIsNotElementType().ToElements()
+
+        # Iterate over each sheet
+        for sheet in all_sheets:
+            placed_views = sheet.GetAllPlacedViews()
+            if not placed_views:
+                empty_sheets.append(sheet.Name)
+                logger.warning("Empty sheet found: {}".format(sheet.Name))
+            else:
+                logger.debug("Sheet {} has {} views.".format(sheet.Name, len(placed_views)))
+
+        if empty_sheets:
+            # Report failure with a list of empty sheets
+            return TestFailWith("The following sheets are empty:\n{}".format("\n".join(sorted(empty_sheets))))
+        else:
+            # Report a successful test
+            return TestPass("All sheets have views placed on them.")
+
+if __name__ == '__main__':
+    # You can also run the script directly for testing purposes
+    doc = DOCS.doc
+    output.set_title("Empty Sheet Check")
+    
+    empty_sheets = []
+    all_sheets = FilteredElementCollector(doc).OfClass(ViewSheet).WhereElementIsNotElementType().ToElements()
+    
+    for sheet in all_sheets:
+        placed_views = sheet.GetAllPlacedViews()
+        if not placed_views:
+            empty_sheets.append(sheet.Name)
+    
+    if empty_sheets:
+        output.print_md("### :warning: Empty Sheets Found")
+        for sheet_name in sorted(empty_sheets):
+            output.print_md("- {}".format(sheet_name))
+    else:
+        output.print_md("### :white_check_mark: All sheets have views.")
