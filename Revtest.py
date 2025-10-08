@@ -6,6 +6,8 @@ from pyrevit import coreutils, script, revit, DB, DOCS
 from pyrevit import framework
 from pyrevit.preflight import PreflightTestCase
 
+from pyrevit.compat import safe_strtype
+
 doc = DOCS.doc
 
 
@@ -151,3 +153,41 @@ class ModelChecker(PreflightTestCase):
 
     def doCleanups(self, doc, output):
         pass
+
+
+
+
+
+class SheetContentCheck(PreflightTestCase):
+
+"""
+Checks each sheet for specific content or properties.
+"""
+
+name = "Sheet Content Checker" 
+
+def test(self):
+    doc = revit.DOC
+    sheets = FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Sheets).WhereElementIsNotElementType().ToElements()
+
+    if not sheets: 
+        self.report_warning("No sheets found in the document.")
+        return
+    
+    for sheet in sheets:
+        sheet_name = sheet.Name
+        sheet_number = sheet.SheetNumber
+
+        # Example check 1: Verify a specific parameter value
+         if sheet.LookupParameter("Approved By") is None or not sheet.LookupParameter("Approved By").AsString():
+            self.report_issue(f"Sheet {sheet_number} - {sheet_name} is missing 'Approved By' information.")
+
+    # Example check 2: Count views on sheet
+    views_on_sheet = sheet.GetAllPlacedViews()
+if len(views_on_sheet) == 0:
+    self.report_warning(f"sheet {sheet_number} - {sheet_name} has no views placed.")
+elif len(views_on_sheet) > 4: # Arbitrary limit for example
+    self.report_warning(f"Sheet {sheet_number} - {sheet_name} Contains a large number of views ({len(views_on_sheet)})")
+
+    # Add more checks as needed for your specific requirments 
+    self.report_success(f"Sheet {sheet_number} - {sheet_name} passed all checks.")
